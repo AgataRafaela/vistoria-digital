@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Vistoria digital – protótipo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>Vistoria digital</h1>
+  <p class="sub">Protótipo de checklist com fotos (dados fictícios)</p>
+
+  <div class="card">
+    <label for="coleta">Coleta</label>
+    <select id="coleta">
+      <option value="101">101 – Montadora Alfa (3 veículos)</option>
+      <option value="102">102 – Revenda Delta (1 veículo)</option>
+      <option value="104">104 – Concessionária Beta (2 veículos)</option>
+    </select>
+  </div>
+
+  <div class="tabs">
+    <button class="tab on" id="tab-saida" data-tipo="saida">Saída<small id="st-saida">não feita</small></button>
+    <button class="tab" id="tab-entrega" data-tipo="entrega">Entrega<small id="st-entrega">não feita</small></button>
+  </div>
+
+  <div class="card" id="form">
+    <strong id="titulo-form">Vistoria de saída</strong>
+    <div id="itens"></div>
+
+    <div class="row2">
+      <div><label for="comb">Combustível</label>
+        <select id="comb"><option>Reserva</option><option>1/4</option><option selected>1/2</option><option>3/4</option><option>Cheio</option></select></div>
+      <div><label for="km">Quilometragem</label><input type="number" id="km" min="0" placeholder="ex: 12500"></div>
+    </div>
+
+    <label for="fotos">Fotos (pelo menos 1)</label>
+    <input type="file" id="fotos" accept="image/*" multiple>
+    <div class="fotos" id="preview"></div>
+
+    <label for="obs">Observações</label>
+    <textarea id="obs" rows="2"></textarea>
+
+    <div id="aviso"></div>
+    <button class="btn" id="salvar">Salvar vistoria</button>
+  </div>
+
+  <button class="btn sec" id="comparar">Comparar saída e entrega</button>
+  <div id="resultado"></div>
+
+  <p class="nota">Os dados ficam só na memória da página. Na versão real iriam para a API e para o banco, ligados ao id da coleta.</p>
+</main>
+
+<script>
+// regiões do veículo e estados possíveis
+var REGIOES = ["Frente", "Traseira", "Lateral esquerda", "Lateral direita", "Teto", "Vidros", "Pneus"];
+var ESTADOS = ["OK", "Arranhão", "Amassado"];
+
+// "banco de dados" de mentira
+var vistorias = {};
+var tipoAtual = "saida";
+var fotosAtuais = [];
+
+var elColeta = document.getElementById("coleta");
+var elItens = document.getElementById("itens");
+
+function montarItens() {
+  elItens.innerHTML = "";
+  REGIOES.forEach(function (r, i) {
+    var div = document.createElement("div");
+    div.className = "item";
+    var opcoes = ESTADOS.map(function (e) { return "<option>" + e + "</option>"; }).join("");
+    div.innerHTML = "<span>" + r + "</span><select data-i='" + i + "' aria-label='" + r + "'>" + opcoes + "</select>";
+    elItens.appendChild(div);
+  });
+}
+
+function limparFormulario() {
+  montarItens();
+  document.getElementById("comb").value = "1/2";
+  document.getElementById("km").value = "";
+  document.getElementById("obs").value = "";
+  document.getElementById("fotos").value = "";
+  document.getElementById("preview").innerHTML = "";
+  document.getElementById("aviso").innerHTML = "";
+  fotosAtuais = [];
+}
+
+function atualizarStatus() {
+  var v = vistorias[elColeta.value] || {};
+  document.getElementById("st-saida").textContent = v.saida ? "feita ✔" : "não feita";
+  document.getElementById("st-entrega").textContent = v.entrega ? "feita ✔" : "não feita";
+}
+
+function trocarTipo(tipo) {
+  tipoAtual = tipo;
+  document.getElementById("tab-saida").className = "tab" + (tipo === "saida" ? " on" : "");
+  document.getElementById("tab-entrega").className = "tab" + (tipo === "entrega" ? " on" : "");
+  document.getElementById("titulo-form").textContent = tipo === "saida" ? "Vistoria de saída" : "Vistoria de entrega";
+  limparFormulario();
+}
+
+document.getElementById("tab-saida").onclick = function () { trocarTipo("saida"); };
+document.getElementById("tab-entrega").onclick = function () { trocarTipo("entrega"); };
+elColeta.onchange = function () { atualizarStatus(); document.getElementById("resultado").innerHTML = ""; trocarTipo(tipoAtual); };
+
+// preview das fotos
+document.getElementById("fotos").onchange = function (e) {
+  var prev = document.getElementById("preview");
+  prev.innerHTML = "";
+  fotosAtuais = [];
+  Array.prototype.forEach.call(e.target.files, function (arq) {
+    var leitor = new FileReader();
+    leitor.onload = function () {
+      fotosAtuais.push(leitor.result);
+      var img = document.createElement("img");
+      img.src = leitor.result;
+      img.alt = "Foto da vistoria";
+      prev.appendChild(img);
+    };
+    leitor.readAsDataURL(arq);
+  });
+};
+
+function mostrarAviso(texto, ehErro) {
+  document.getElementById("aviso").innerHTML = "<div class='msg " + (ehErro ? "erro" : "ok") + "'>" + texto + "</div>";
+}
+
+document.getElementById("salvar").onclick = function () {
+  var km = document.getElementById("km").value;
+  // validações simples
+  if (km === "" || Number(km) < 0) { mostrarAviso("Preencha a quilometragem.", true); return; }
+  if (fotosAtuais.length === 0) { mostrarAviso("Adicione pelo menos 1 foto.", true); return; }
+
+  var itens = {};
+  var selects = elItens.querySelectorAll("select");
+  selects.forEach(function (s) { itens[REGIOES[s.dataset.i]] = s.value; });
+
+  var id = elColeta.value;
+  if (!vistorias[id]) vistorias[id] = {};
+  vistorias[id][tipoAtual] = {
+    itens: itens,
+    combustivel: document.getElementById("comb").value,
+    km: Number(km),
+    obs: document.getElementById("obs").value,
+    fotos: fotosAtuais.length
+  };
+  atualizarStatus();
+  mostrarAviso("Vistoria de " + (tipoAtual === "saida" ? "saída" : "entrega") + " salva com " + fotosAtuais.length + " foto(s).", false);
+};
+
+document.getElementById("comparar").onclick = function () {
+  var v = vistorias[elColeta.value];
+  var box = document.getElementById("resultado");
+  if (!v || !v.saida || !v.entrega) {
+    box.innerHTML = "<div class='msg erro'>Faça e salve as duas vistorias (saída e entrega) para comparar.</div>";
+    return;
+  }
+  var mudancas = 0;
+  var linhas = REGIOES.map(function (r) {
+    var a = v.saida.itens[r], b = v.entrega.itens[r];
+    var mudou = a !== b;
+    if (mudou) mudancas++;
+    return "<tr class='" + (mudou ? "mudou" : "") + "'><td>" + r + "</td><td>" + a + "</td><td>" + b + "</td></tr>";
+  }).join("");
+  var kmRodado = v.entrega.km - v.saida.km;
+  var resumo = mudancas === 0 ? "Nenhuma diferença encontrada." : mudancas + " diferença(s) entre saída e entrega.";
+  box.innerHTML = "<div class='card'><strong>" + resumo + "</strong>" +
+    "<div class='wrap'><table><tr><th>Item</th><th>Saída</th><th>Entrega</th></tr>" + linhas + "</table></div>" +
+    "<p>Combustível: " + v.saida.combustivel + " → " + v.entrega.combustivel + "<br>Km rodados: " + (kmRodado >= 0 ? kmRodado : "conferir (entrega menor que a saída)") + "</p></div>";
+};
+
+montarItens();
+atualizarStatus();
+</script>
+</body>
+</html>
